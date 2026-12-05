@@ -5,9 +5,12 @@ import { z } from "zod";
 import { config } from "../config.js";
 import { databaseReady, databaseStatus } from "../database.js";
 import { CloudModelError, finalReviewWithCloud, understandInput } from "../services/cloud-model.js";
+import { loginAsGuest, loginUser, registerUser, requireAdmin, requireAuth } from "../services/auth.js";
 import {
+  clearUserHistory,
   deleteHistoryItem,
   ensureProblemRecord,
+  getAdminOverview,
   getDraftCheckpoint,
   getHistory,
   getProblemWithDetails,
@@ -96,6 +99,33 @@ router.get("/health", async (_req, res) => {
   });
 });
 
+router.post("/auth/register", async (req, res) => {
+  const { name, email, password } = req.body ?? {};
+  const result = await registerUser({ name, email, password });
+  return res.status(201).json(result);
+});
+
+router.post("/auth/login", async (req, res) => {
+  const { identifier, email, password } = req.body ?? {};
+  const result = await loginUser({ identifier: identifier ?? email, password });
+  return res.json(result);
+});
+
+router.post("/auth/guest", async (_req, res) => {
+  const result = await loginAsGuest();
+  return res.status(201).json(result);
+});
+
+router.get("/auth/me", requireAuth, (req, res) => {
+  return res.json({ user: req.user });
+});
+
+router.get("/admin/overview", requireAdmin, async (_req, res) => {
+  if (!databaseReady()) return databaseUnavailable(res);
+  const overview = await getAdminOverview();
+  return res.json(overview);
+});
+
 async function handleSolve(req, res, { imageRequired = false, stream = false } = {}) {
   const fields = solveFieldsSchema.safeParse(req.body ?? {});
   if (!fields.success) return sendValidationError(res, fields.error);
@@ -137,13 +167,14 @@ async function handleSolve(req, res, { imageRequired = false, stream = false } =
     return res.status(status).json({ error: message });
   };
 
+  const userId = req.user?.userId;
   let existing = null;
   let storedImages = [];
   if (problemId) {
-    existing = await getProblemWithDetails(problemId);
+    existing = await getProblemWithDetails(problemId, userId);
     if (!existing) return res.status(404).json({ error: "Problem was not found in this local history." });
     if (uploadedFiles.length === 0) {
-      storedImages = (await getStoredImages(problemId)).map(toImageInput).filter(Boolean);
+      storedImages = (await getStoredImages(problemId, userId)).map(toImageInput).filter(Boolean);
     }
   }
 
@@ -172,6 +203,7 @@ async function handleSolve(req, res, { imageRequired = false, stream = false } =
     if (uploadedFiles.length > 0) {
       try {
         const initialRecord = await savePendingImage({
+          userId,
           problemId: effectiveProblemId,
           recognizedText: typedText || "Image received; transcription is in progress.",
           filename: uploadedFiles[0].originalname,
@@ -188,7 +220,7 @@ async function handleSolve(req, res, { imageRequired = false, stream = false } =
       const understood = await understandInput({ text: typedText, images: uploadedFiles });
       if (understood.isValidProblem === false) {
         if (effectiveProblemId) {
-          await deleteHistoryItem(effectiveProblemId).catch(() => {});
+          await deleteHistoryItem(effectiveProblemId, userId).catch(() => {});
         }
         return sendError(400, "Not Valid problem");
       }
@@ -201,6 +233,7 @@ async function handleSolve(req, res, { imageRequired = false, stream = false } =
         let persistence = { saved: false, problemId: null };
         try {
           persistence = await savePendingImage({
+            userId,
             problemId: effectiveProblemId,
             recognizedText: normalizedProblem,
             filename: uploadedFiles[0].originalname,
@@ -252,6 +285,7 @@ async function handleSolve(req, res, { imageRequired = false, stream = false } =
     if (!effectiveProblemId) {
       try {
         effectiveProblemId = await ensureProblemRecord({
+          userId,
           problemId: effectiveProblemId,
           problem: normalizedProblem,
           originalInput: typedText || existing?.originalInput || "Image upload",
@@ -284,6 +318,7 @@ async function handleSolve(req, res, { imageRequired = false, stream = false } =
           emit("stage", { stage: "recovering", label: "Saving Part 1 checkpoint & completing Part 2..." });
           if (!effectiveProblemId) return;
           await saveDraftCheckpoint({
+            userId,
             problemId: effectiveProblemId,
             part1Text,
             lastEquation,
@@ -308,6 +343,7 @@ async function handleSolve(req, res, { imageRequired = false, stream = false } =
     if (draft.clipped && effectiveProblemId) {
       try {
         await saveDraftCheckpoint({
+          userId,
           problemId: effectiveProblemId,
           part1Text: draft.part1Text,
           lastEquation: draft.lastEquation,
@@ -315,7 +351,7 @@ async function handleSolve(req, res, { imageRequired = false, stream = false } =
           recoveryStrategy: draft.recoveryStrategy,
           status: "partial",
         });
-        savedDraft = await getDraftCheckpoint(effectiveProblemId);
+        savedDraft = await getDraftCheckpoint(effectiveProblemId, userId);
         if (savedDraft) {
           console.log(`[MathMind][Draft] Revisited saved Part 1 checkpoint from MongoDB (problemId=${effectiveProblemId}) for stitching.`);
         }
@@ -377,6 +413,7 @@ async function handleSolve(req, res, { imageRequired = false, stream = false } =
     let persistence = { saved: false, problemId: null };
     try {
       persistence = await saveProblemSolution({
+        userId,
         problem: normalizedProblem,
         originalInput: typedText || existing?.originalInput || "Image upload",
         inputType,
@@ -387,7 +424,7 @@ async function handleSolve(req, res, { imageRequired = false, stream = false } =
         images: uploadedFiles,
       });
       if (draft.clipped && persistence.problemId) {
-        await markDraftMerged(persistence.problemId);
+        await markDraftMerged(persistence.problemId, userId);
         console.log(`[MathMind][Draft] Marked checkpoint merged (problemId=${persistence.problemId}).`);
       }
     } catch {
@@ -424,18 +461,18 @@ async function handleSolve(req, res, { imageRequired = false, stream = false } =
   }
 }
 
-router.post("/problems/solve", upload.array("image", 3), async (req, res) => handleSolve(req, res));
-router.post("/problems/solve-stream", upload.array("image", 3), async (req, res) => handleSolve(req, res, { stream: true }));
-router.post("/problems/solve-image", upload.array("image", 3), async (req, res) => handleSolve(req, res, { imageRequired: true }));
+router.post("/problems/solve", requireAuth, upload.array("image", 3), async (req, res) => handleSolve(req, res));
+router.post("/problems/solve-stream", requireAuth, upload.array("image", 3), async (req, res) => handleSolve(req, res, { stream: true }));
+router.post("/problems/solve-image", requireAuth, upload.array("image", 3), async (req, res) => handleSolve(req, res, { imageRequired: true }));
 
-router.get("/problems/:id/image", async (req, res) => {
+router.get("/problems/:id/image", requireAuth, async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid problem ID." });
   if (!databaseReady()) return databaseUnavailable(res);
   const parsedIndex = Number.parseInt(req.query.index ?? "0", 10);
   const imageIndex = Number.isInteger(parsedIndex) && parsedIndex >= 0 && parsedIndex <= 2 ? parsedIndex : 0;
   let image;
   try {
-    image = await getStoredImage(req.params.id, imageIndex);
+    image = await getStoredImage(req.params.id, imageIndex, req.user.userId);
   } catch {
     return databaseUnavailable(res);
   }
@@ -447,12 +484,12 @@ router.get("/problems/:id/image", async (req, res) => {
   return res.send(data);
 });
 
-router.get("/problems/:id", async (req, res) => {
+router.get("/problems/:id", requireAuth, async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid problem ID." });
   if (!databaseReady()) return databaseUnavailable(res);
   let problem;
   try {
-    problem = await getProblemWithDetails(req.params.id);
+    problem = await getProblemWithDetails(req.params.id, req.user.userId);
   } catch {
     return databaseUnavailable(res);
   }
@@ -460,7 +497,7 @@ router.get("/problems/:id", async (req, res) => {
   return res.json(problem);
 });
 
-router.get("/history", async (req, res) => {
+router.get("/history", requireAuth, async (req, res) => {
   if (!databaseReady()) return databaseUnavailable(res);
   const limit = Number.parseInt(req.query.limit ?? "25", 10);
   const page = Number.parseInt(req.query.page ?? "1", 10);
@@ -468,19 +505,19 @@ router.get("/history", async (req, res) => {
     return res.status(400).json({ error: "Use page >= 1 and limit from 1 to 100." });
   }
   try {
-    const items = await getHistory({ limit, skip: (page - 1) * limit });
+    const items = await getHistory({ userId: req.user.userId, limit, skip: (page - 1) * limit });
     return res.json({ items, page, limit });
   } catch {
     return databaseUnavailable(res);
   }
 });
 
-router.delete("/history/:id", async (req, res) => {
+router.delete("/history/:id", requireAuth, async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid history ID." });
   if (!databaseReady()) return databaseUnavailable(res);
   let deleted;
   try {
-    deleted = await deleteHistoryItem(req.params.id);
+    deleted = await deleteHistoryItem(req.params.id, req.user.userId);
   } catch {
     return databaseUnavailable(res);
   }
@@ -488,12 +525,22 @@ router.delete("/history/:id", async (req, res) => {
   return res.status(204).end();
 });
 
-router.post("/visualizations", async (req, res) => {
+router.delete("/history", requireAuth, async (req, res) => {
+  if (!databaseReady()) return databaseUnavailable(res);
+  try {
+    const deletedCount = await clearUserHistory(req.user.userId);
+    return res.json({ deletedCount });
+  } catch {
+    return databaseUnavailable(res);
+  }
+});
+
+router.post("/visualizations", requireAuth, async (req, res) => {
   const result = validateVisualization(req.body);
   if (!result.success) return res.status(400).json({ error: "Invalid visualization specification.", issues: result.issues });
   let persistence = { saved: false, visualizationId: null };
   try {
-    persistence = await saveVisualization({ data: result.data });
+    persistence = await saveVisualization({ userId: req.user.userId, data: result.data });
   } catch {
     console.error("Could not save visualization.");
   }

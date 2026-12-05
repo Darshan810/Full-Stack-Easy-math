@@ -6,6 +6,9 @@ const userSchema = new Schema(
   {
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    passwordHash: { type: String, default: "" },
+    role: { type: String, enum: ["user", "guest", "admin"], default: "user" },
+    guestCode: { type: String, default: null, index: true },
     preferences: {
       explanationLevel: { type: String, enum: ["concise", "detailed"], default: "detailed" },
       saveHistory: { type: Boolean, default: true },
@@ -13,6 +16,11 @@ const userSchema = new Schema(
   },
   { timestamps: true },
 );
+
+const counterSchema = new Schema({
+  _id: { type: String, required: true },
+  seq: { type: Number, default: 0 },
+});
 
 const problemSchema = new Schema(
   {
@@ -94,6 +102,7 @@ const draftCheckpointSchema = new Schema(
 );
 
 export const User = mongoose.models.User ?? mongoose.model("User", userSchema);
+export const Counter = mongoose.models.Counter ?? mongoose.model("Counter", counterSchema);
 export const Problem = mongoose.models.Problem ?? mongoose.model("Problem", problemSchema);
 export const Solution = mongoose.models.Solution ?? mongoose.model("Solution", solutionSchema);
 export const Visualization = mongoose.models.Visualization ?? mongoose.model("Visualization", visualizationSchema);
