@@ -11,7 +11,8 @@ export VLLM_PLUGINS=limite
 export VLLM_USE_V2_MODEL_RUNNER=0
 export VLLM_USE_FLASHINFER_SAMPLER=0
 
-cd "/mnt/c/Users/slcre/Desktop/Main project/AI model/limite-violetto"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR/limite-violetto"
 
 exec uv run --locked vllm serve paradigma-inc/limite-1b-violetto \
   --host 0.0.0.0 \

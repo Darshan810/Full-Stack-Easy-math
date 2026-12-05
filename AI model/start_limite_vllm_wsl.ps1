@@ -9,4 +9,6 @@ $ErrorActionPreference = "Stop"
 
 Write-Host "Starting Limite 1B Violetto (vLLM + limite plugin) in WSL2 ($Distro)..." -ForegroundColor Cyan
 
-wsl -d $Distro -- bash "/mnt/c/Users/slcre/Desktop/Main project/AI model/serve_limite_wsl.sh" $Port $MaxModelLen $GpuMemoryUtilization
+$winServeSh = Join-Path $PSScriptRoot "serve_limite_wsl.sh"
+$wslServeSh = "/mnt/" + $winServeSh.Substring(0, 1).ToLower() + ($winServeSh.Substring(2) -replace '\\', '/')
+wsl -d $Distro -- bash "$wslServeSh" $Port $MaxModelLen $GpuMemoryUtilization

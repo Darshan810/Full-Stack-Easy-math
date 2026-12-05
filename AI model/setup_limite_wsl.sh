@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PROJECT_DIR="/mnt/c/Users/slcre/Desktop/Main project/AI model/limite-violetto"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$SCRIPT_DIR/limite-violetto"
 VENV_DIR="$HOME/.venvs/limite-violetto"
 
 echo "=== 1. Checking GPU passthrough in WSL2 ==="

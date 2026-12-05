@@ -1,1 +1,2 @@
-& "C:\Users\slcre\Desktop\ai\ComfyUI\ComfyUI\.venv\Scripts\python.exe" "$PSScriptRoot\limite_server.py"
+$pythonExe = if ($env:LIMITE_PYTHON) { $env:LIMITE_PYTHON } else { "python" }
+& $pythonExe "$PSScriptRoot\limite_server.py"

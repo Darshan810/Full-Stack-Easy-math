@@ -54,4 +54,4 @@ cd "Easy math\Frontend"; npm run dev
 - **Database:** MongoDB / Atlas
 
 ## License
-This project’s source code is licensed under the [MIT License](LICENSE). Local model weights (`paradigma-inc/limite-1b-violetto`) and external services (MongoDB, AGY, Tavily) remain subject to their respective licenses and terms.
+This project’s source code is licensed under the [MIT License](LICENSE). Local model weights (`paradigma-inc/limite-1b-violetto`) and external services (MongoDB, Tavily) remain subject to their respective licenses and terms.
