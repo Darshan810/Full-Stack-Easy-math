@@ -24,7 +24,13 @@ export async function searchSolutionEvidence(problem, draftSolution) {
 
   if (!config.tavilyApiKey) {
     if (canFallbackToAgy) return agySearchFallback(query, "TAVILY_API_KEY is not set.");
-    throw new WebSearchError("Online verification is not configured. Set TAVILY_API_KEY in Backend/.env.");
+    return {
+      query,
+      checkedAt: new Date().toISOString(),
+      status: "no_results",
+      sources: [],
+      useAgyBuiltin: false,
+    };
   }
 
   let response;

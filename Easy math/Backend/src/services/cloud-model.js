@@ -206,6 +206,10 @@ async function complete(messages, maxTokens = 1800, { image = null, images = nul
   if (config.cloudApiKey) {
     headers.Authorization = `Bearer ${config.cloudApiKey}`;
   }
+  if (config.cloudBaseUrl.includes("openrouter.ai")) {
+    headers["HTTP-Referer"] = "https://easy-math-six.vercel.app";
+    headers["X-Title"] = "Easy Math";
+  }
 
   let response;
   try {
@@ -217,7 +221,6 @@ async function complete(messages, maxTokens = 1800, { image = null, images = nul
         messages,
         max_tokens: maxTokens,
         temperature: 0.2,
-        reasoning_effort: config.cloudThinkingLevel,
       }),
       signal: AbortSignal.timeout(config.cloudTimeoutMs),
     });
@@ -229,6 +232,8 @@ async function complete(messages, maxTokens = 1800, { image = null, images = nul
   }
 
   if (!response.ok) {
+    const errBody = await response.text().catch(() => "");
+    console.error(`[MathMind][Cloud] HTTP ${response.status}:`, errBody.slice(0, 300));
     throw new CloudModelError(`Cloud model request failed with status ${response.status}.`, 502);
   }
 

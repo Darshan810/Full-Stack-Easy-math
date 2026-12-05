@@ -81,7 +81,7 @@ router.get("/health", async (_req, res) => {
     : config.cloudBaseUrl && config.cloudModel && (config.cloudApiKey || isLocalCloud)
       ? "configured"
       : "not_configured";
-  const webSearch = config.tavilyApiKey || config.cloudProvider === "agy-cli" ? "configured" : "not_configured";
+  const webSearch = config.tavilyApiKey || config.cloudProvider === "agy-cli" ? "configured" : "optional";
   let mathSpecialist = "unavailable";
   try {
     await checkLimiteHealth();
@@ -89,7 +89,7 @@ router.get("/health", async (_req, res) => {
   } catch {
     // Health remains diagnostic; solve requests return the specific Limite error.
   }
-  const healthy = database === "ok" && cloudModel === "configured" && mathSpecialist === "ok" && webSearch === "configured";
+  const healthy = database === "ok" && cloudModel === "configured" && mathSpecialist === "ok";
   return res.status(healthy ? 200 : 503).json({
     status: healthy ? "ok" : "degraded",
     services: { api: "ok", database, cloudModel, mathSpecialist, webSearch },
@@ -343,6 +343,14 @@ async function handleSolve(req, res, { imageRequired = false, stream = false } =
         model: "fast-path",
       };
     } else {
+      if (stream && draft.solution?.steps?.length > 0) {
+        emit("draft_part1", {
+          problemId: effectiveProblemId,
+          steps: draft.solution.steps,
+          lastEquation: draft.lastEquation || "",
+          recoveryStrategy: draft.recoveryStrategy || "none",
+        });
+      }
       const searchEvidence = isSimpleSymbolic
         ? await searchSolutionEvidence(normalizedProblem, draft.solution)
         : initialSearch;
