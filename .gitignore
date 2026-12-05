@@ -1,0 +1,33 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Node.js / Vite
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Python / FastAPI / Limite
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Local backup copy & cloned model repo
+backup/
+AI model/limite-violetto/
+
+# Logs & OS
+logs/
+*.log
+.DS_Store
+Thumbs.db
+
+# Markdown documentation (keep only root README.md)
+*.md
+!/README.md
+
+# Local launcher script
+start_math.bat
