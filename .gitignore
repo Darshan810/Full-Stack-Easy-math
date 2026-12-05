@@ -29,5 +29,6 @@ Thumbs.db
 *.md
 !/README.md
 
-# Local launcher script
+# Local launcher script & Vercel CLI link
 start_math.bat
+.vercel/

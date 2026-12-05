@@ -3,7 +3,7 @@ import './App.css'
 import { ImageAnnotatorModal } from './ImageAnnotatorModal.jsx'
 import { MathText } from './MathText.jsx'
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:3000').replace(/\/$/, '')
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:3000').replace(/^\uFEFF/, '').trim().replace(/\/$/, '')
 
 function serviceLabel(value) {
   if (value === 'ok' || value === 'configured') return 'Ready'
